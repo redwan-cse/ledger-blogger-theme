@@ -16,8 +16,10 @@ html&attributes(rootAttributes)
         | Search: <data:view.search.query/> | <data:blog.title.escaped/>
       b:if(cond='data:view.isArchive')
         | Archive: <data:view.archive.rangeMessage/> | <data:blog.title.escaped/>
-      b:if(cond='data:view.isPost or data:view.isPage')
-        | <data:view.title.escaped/>
+      b:if(cond='data:view.isPost')
+        b:eval(expr='snippet(data:view.title, {length: 60, links: false, linebreaks: false, ellipsis: false})')/
+      b:if(cond='data:view.isPage')
+        | <data:view.title.escaped/> | <data:blog.title.escaped/>
       b:if(cond='data:view.isError')
         | 404 Page Not Found | <data:blog.title.escaped/>
     b:include(data='blog' name='all-head-content')/
@@ -128,6 +130,8 @@ html&attributes(rootAttributes)
                 svg.sidebar-btn-icon(aria-hidden='true' height='16' viewBox='0 0 24 24' width='16')
                   path(d='M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.44A15.56 15.56 0 0 1 19.56 20h-2.83A12.73 12.73 0 0 0 4 7.27V4.44m0 5.66a9.9 9.9 0 0 1 9.9 9.9h-2.83A7.07 7.07 0 0 0 4 12.93V10.1z' fill='currentColor')
                 span RSS Feed
+              a.sidebar-btn.sidebar-btn-secondary(href='https://redwan.work/services' target='_blank' rel='noopener noreferrer')
+                span Security Services (VAPT) →
               a.sidebar-btn.sidebar-btn-secondary(href='https://cal.com/redwancse' target='_blank' rel='noopener noreferrer')
                 span Book Consultation →
               a.sidebar-btn.sidebar-btn-secondary(href='https://redwan.work/' target='_blank' rel='noopener noreferrer')
@@ -135,7 +139,7 @@ html&attributes(rootAttributes)
           div.sidebar-card.sidebar-recent-card
             div.sidebar-card-header
               h3.sidebar-card-title Recent Publications
-            div.sidebar-recent-list
+            div.sidebar-recent-list(data-limit='5')
               b:if(cond='not data:view.isSingleItem and data:widgets.Blog.first.posts')
                 b:loop(values='data:widgets.Blog.first.posts' var='post' index='i')
                   b:if(cond='data:i < 5')
@@ -152,8 +156,31 @@ html&attributes(rootAttributes)
                           b:if(cond='data:post.date')
                             time.sidebar-recent-date(expr:datetime='data:post.date.iso8601')
                               b:eval(expr='data:post.date')/
+              b:if(cond='data:view.isSingleItem or not data:widgets.Blog.first.posts')
+                article.sidebar-recent-item.sidebar-recent-fallback
+                  a.sidebar-recent-link(expr:href='data:blog.homepageUrl path "p/archive.html"')
+                    span.sidebar-recent-title Master Research Archive — All Publications by Topic
+                    div.sidebar-recent-meta
+                      span.sidebar-recent-tag Archive
+                article.sidebar-recent-item.sidebar-recent-fallback
+                  a.sidebar-recent-link(expr:href='data:blog.homepageUrl')
+                    span.sidebar-recent-title Latest Security Research &amp; Hardening Guides
+                    div.sidebar-recent-meta
+                      span.sidebar-recent-tag Publications
+                article.sidebar-recent-item.sidebar-recent-fallback
+                  a.sidebar-recent-link(href='https://redwan.work/services' target='_blank' rel='noopener noreferrer')
+                    span.sidebar-recent-title Penetration Testing (VAPT) &amp; Cloud Security Audits
+                    div.sidebar-recent-meta
+                      span.sidebar-recent-tag Services
+                article.sidebar-recent-item.sidebar-recent-fallback
+                  a.sidebar-recent-link(expr:href='data:blog.canonicalHomepageUrl path "feeds/posts/default"' target='_blank' rel='noopener noreferrer')
+                    span.sidebar-recent-title Subscribe to Technical Guides via RSS
+                    div.sidebar-recent-meta
+                      span.sidebar-recent-tag RSS Feed
+            div.sidebar-recent-footer
+              a.sidebar-archive-link(expr:href='data:blog.homepageUrl path "p/archive.html"') Browse all publications →
             script.
-              (function(){try{var c=localStorage.getItem('ledger_recent_posts_v1');if(c){var el=document.currentScript.previousElementSibling;if(el)el.innerHTML=c;}}catch(e){}})();
+              (function(){try{var raw=localStorage.getItem('ledger_recent_posts_v2');if(!raw)return;var items=JSON.parse(raw);if(!Array.isArray(items))return;var cur=location.pathname;var list=items.filter(function(x){try{return new URL(x.u,location.origin).pathname!==cur;}catch(e){return true;}}).slice(0,5);if(!list.length)return;var el=document.currentScript.parentNode.querySelector('.sidebar-recent-list');if(!el)return;var frag=document.createDocumentFragment();list.forEach(function(x){var art=document.createElement('article');art.className='sidebar-recent-item';var a=document.createElement('a');a.className='sidebar-recent-link';a.href=x.u;var t=document.createElement('span');t.className='sidebar-recent-title';t.textContent=x.t;a.appendChild(t);var m=document.createElement('div');m.className='sidebar-recent-meta';if(x.l){var tag=document.createElement('span');tag.className='sidebar-recent-tag';tag.textContent=x.l;m.appendChild(tag);}if(x.d){var dt=document.createElement('time');dt.className='sidebar-recent-date';dt.textContent=x.d;m.appendChild(dt);}a.appendChild(m);art.appendChild(a);frag.appendChild(art);});el.replaceChildren(frag);}catch(e){}})();
     div.cta-container
       include widgets/cta.pug
     footer.footer-container(role='contentinfo')
@@ -192,6 +219,10 @@ html&attributes(rootAttributes)
               span.drawer-nav-icon 📡
               span.drawer-nav-text RSS Feed
           li.drawer-nav-item
+            a.drawer-nav-link(href='https://redwan.work/services' target='_blank' rel='noopener noreferrer')
+              span.drawer-nav-icon 🔐
+              span.drawer-nav-text Security Services (VAPT &amp; Audits)
+          li.drawer-nav-item
             a.drawer-nav-link(href='https://redwan.work/' target='_blank' rel='noopener noreferrer')
               span.drawer-nav-icon 🌐
               span.drawer-nav-text Main Portfolio (redwan.work)
@@ -206,7 +237,7 @@ html&attributes(rootAttributes)
       div.drawer-section.drawer-recent-card.sidebar-card.sidebar-recent-card
         div.sidebar-card-header
           h3.sidebar-card-title Recent Publications
-        div.sidebar-recent-list
+        div.sidebar-recent-list(data-limit='4')
           b:if(cond='not data:view.isSingleItem and data:widgets.Blog.first.posts')
             b:loop(values='data:widgets.Blog.first.posts' var='post' index='i')
               b:if(cond='data:i < 4')
@@ -223,8 +254,26 @@ html&attributes(rootAttributes)
                       b:if(cond='data:post.date')
                         time.sidebar-recent-date(expr:datetime='data:post.date.iso8601')
                           b:eval(expr='data:post.date')/
+          b:if(cond='data:view.isSingleItem or not data:widgets.Blog.first.posts')
+            article.sidebar-recent-item.sidebar-recent-fallback
+              a.sidebar-recent-link(expr:href='data:blog.homepageUrl path "p/archive.html"')
+                span.sidebar-recent-title Master Research Archive — All Publications by Topic
+                div.sidebar-recent-meta
+                  span.sidebar-recent-tag Archive
+            article.sidebar-recent-item.sidebar-recent-fallback
+              a.sidebar-recent-link(expr:href='data:blog.homepageUrl')
+                span.sidebar-recent-title Latest Security Research &amp; Hardening Guides
+                div.sidebar-recent-meta
+                  span.sidebar-recent-tag Publications
+            article.sidebar-recent-item.sidebar-recent-fallback
+              a.sidebar-recent-link(href='https://redwan.work/services' target='_blank' rel='noopener noreferrer')
+                span.sidebar-recent-title Penetration Testing (VAPT) &amp; Cloud Security Audits
+                div.sidebar-recent-meta
+                  span.sidebar-recent-tag Services
+        div.sidebar-recent-footer
+          a.sidebar-archive-link(expr:href='data:blog.homepageUrl path "p/archive.html"') Browse all publications →
         script.
-          (function(){try{var c=localStorage.getItem('ledger_recent_posts_v1');if(c){var el=document.currentScript.previousElementSibling;if(el)el.innerHTML=c;}}catch(e){}})();
+          (function(){try{var raw=localStorage.getItem('ledger_recent_posts_v2');if(!raw)return;var items=JSON.parse(raw);if(!Array.isArray(items))return;var cur=location.pathname;var list=items.filter(function(x){try{return new URL(x.u,location.origin).pathname!==cur;}catch(e){return true;}}).slice(0,4);if(!list.length)return;var el=document.currentScript.parentNode.querySelector('.sidebar-recent-list');if(!el)return;var frag=document.createDocumentFragment();list.forEach(function(x){var art=document.createElement('article');art.className='sidebar-recent-item';var a=document.createElement('a');a.className='sidebar-recent-link';a.href=x.u;var t=document.createElement('span');t.className='sidebar-recent-title';t.textContent=x.t;a.appendChild(t);var m=document.createElement('div');m.className='sidebar-recent-meta';if(x.l){var tag=document.createElement('span');tag.className='sidebar-recent-tag';tag.textContent=x.l;m.appendChild(tag);}if(x.d){var dt=document.createElement('time');dt.className='sidebar-recent-date';dt.textContent=x.d;m.appendChild(dt);}a.appendChild(m);art.appendChild(a);frag.appendChild(art);});el.replaceChildren(frag);}catch(e){}})();
       div.drawer-section.drawer-social-section
         div.drawer-section-title Connect
         div.drawer-social-grid

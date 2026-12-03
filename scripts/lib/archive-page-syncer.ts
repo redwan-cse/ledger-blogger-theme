@@ -82,17 +82,17 @@ export async function syncArchivePage(options: SyncArchiveOptions): Promise<{ su
     const labels = (post.labels || []).map(l => l.toLowerCase());
 
     if (title.includes('aws') || title.includes('cloud') || title.includes('irsa') || title.includes('eks') || labels.some(l => l.includes('cloud'))) {
-      clusters['AWS & Cloud Infrastructure Security'].posts.push(post);
+      clusters['AWS & Cloud Infrastructure Security']!.posts.push(post);
     } else if (title.includes('active directory') || title.includes('kerberos') || title.includes('lsass') || title.includes('certipy') || title.includes('ad cs') || title.includes('shadow credential') || title.includes('pac ') || labels.some(l => l.includes('identity'))) {
-      clusters['Active Directory, Windows & Identity Security'].posts.push(post);
+      clusters['Active Directory, Windows & Identity Security']!.posts.push(post);
     } else if (title.includes('linux') || title.includes('kernel') || title.includes('overlayfs') || title.includes('uaf') || title.includes('nftables') || title.includes('memory') || title.includes('cve-2024-36971') || title.includes('cve-2024-1086')) {
-      clusters['Linux Kernel, Low-Level & OS Security'].posts.push(post);
+      clusters['Linux Kernel, Low-Level & OS Security']!.posts.push(post);
     } else if (title.includes('kubernetes') || title.includes('gitlab') || title.includes('argo') || title.includes('gitops') || title.includes('ci/cd') || title.includes('rbac') || labels.some(l => l.includes('devsecops'))) {
-      clusters['Kubernetes, CI/CD & DevSecOps Architecture'].posts.push(post);
+      clusters['Kubernetes, CI/CD & DevSecOps Architecture']!.posts.push(post);
     } else if (title.includes('ai') || title.includes('autogen') || title.includes('crewai') || title.includes('agent') || title.includes('vllm') || labels.some(l => l.includes('ai'))) {
-      clusters['AI Security & LLM Multi-Agent Defense'].posts.push(post);
+      clusters['AI Security & LLM Multi-Agent Defense']!.posts.push(post);
     } else {
-      clusters['Threat Modeling, Web & Database Security'].posts.push(post);
+      clusters['Threat Modeling, Web & Database Security']!.posts.push(post);
     }
   }
 
@@ -102,7 +102,7 @@ export async function syncArchivePage(options: SyncArchiveOptions): Promise<{ su
   <nav class="archive-jump-nav" aria-label="Topic Clusters" style="margin: 24px 0; display: flex; flex-wrap: wrap; gap: 8px;">\n`;
 
   for (const [name, data] of Object.entries(clusters)) {
-    const shortName = name.split('&')[0].trim();
+    const shortName = (name.split('&')[0] ?? name).trim();
     html += `    <a href="#${data.id}" class="pill-button" style="display: inline-block; padding: 6px 14px; border-radius: 20px; text-decoration: none; font-size: 0.85rem; border: 1px solid rgba(127,127,127,0.3); font-weight: 500;">${shortName} (${data.posts.length})</a>\n`;
   }
   html += `  </nav>\n\n`;

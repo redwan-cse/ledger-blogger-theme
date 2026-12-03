@@ -5,7 +5,11 @@ import {
   transformCalloutAlerts,
   compileMarkdownToHtml,
   upgradeNestedCodeFences,
-  transformOutsideCodeFences
+  transformOutsideCodeFences,
+  validateSeoTitleLength,
+  extractSearchDescription,
+  detectSlugPrefixCollision,
+  normalizeCanonicalLabel
 } from '../../scripts/publish-from-drive.js';
 
 describe('publish-formatter pipeline upgrades', () => {
@@ -301,6 +305,110 @@ API_KEY=token-placeholder-test
       expect(processed).toContain('PROSE LINE BEFORE.');
       expect(processed).toContain('PROSE LINE AFTER.');
       expect(processed).toContain('````markdown\n# Title\n```python\ncode()\n```\nFooter\n````');
+    });
+  });
+
+  describe('SEO Publishing Guardrails (Title Length, Search Description, Slug Collision, Label Normalization)', () => {
+    it('validates SEO title lengths with 60-char target and loud warning above 65 chars', () => {
+      const ok = validateSeoTitleLength('Linux nf_tables Defense: CVE-2024-1086 Hardening');
+      expect(ok.status).toBe('ok');
+      expect(ok.length).toBe(48);
+      expect(ok.message).toBeUndefined();
+
+      const advisory = validateSeoTitleLength('Active Directory Kerberos Hardening: Blue Team Practical Guide');
+      expect(advisory.status).toBe('advisory');
+      expect(advisory.length).toBe(62);
+      expect(advisory.message).toContain('slightly above 60-char target');
+
+      const longTitle = 'Breaking Active Directory Certificate Services: ESC1 Exploitation Mechanics, SAN Impersonation, and PKI Hardening';
+      const tooLong = validateSeoTitleLength(longTitle);
+      expect(tooLong.status).toBe('too_long');
+      expect(tooLong.length).toBe(longTitle.length);
+      expect(tooLong.length).toBeGreaterThan(65);
+      expect(tooLong.message).toContain('exceeds 65-char threshold');
+    });
+
+    it('extracts clean 120-155 char customMetaData search descriptions and falls back cleanly on short bodies', () => {
+      const md = `---
+title: Test
+---
+# Overview & Defensive Context
+
+> [!WARNING]
+> Critical unauthenticated remote code execution in gateway endpoints requires immediate egress filtering, TLS verification, and kernel seccomp confinement across production clusters to prevent lateral movement.`;
+
+      const desc = extractSearchDescription(md, 'Gateway Defense Guide');
+      expect(desc.length).toBeLessThanOrEqual(155);
+      expect(desc.length).toBeGreaterThanOrEqual(120);
+      expect(desc).not.toContain('[!WARNING]');
+      expect(desc).not.toContain('>');
+      expect(desc).toContain('Critical unauthenticated remote code execution');
+
+      const codeOnlyFallback = extractSearchDescription('```bash\necho test\n```', 'Wazuh SIEM Detection Engineering Playbook');
+      expect(codeOnlyFallback).toContain('Wazuh SIEM Detection Engineering Playbook');
+      expect(codeOnlyFallback.length).toBeLessThanOrEqual(155);
+      expect(codeOnlyFallback.length).toBeGreaterThanOrEqual(80);
+    });
+
+    it('detects same-month Blogger truncated slug prefix collisions before _0123456.html suffixes are minted', () => {
+      const existingCatalog = [
+        {
+          title: 'Hardening Active Directory: Blue Team Defense Against Kerberos Diamond Tickets',
+          url: 'https://blogs.redwan.work/2026/09/hardening-active-directory-blue-team_01245094533.html'
+        },
+        {
+          title: 'Linux Kernel eBPF Hardening Guide',
+          url: 'https://blogs.redwan.work/2026/10/linux-kernel-ebpf-hardening-guide.html'
+        }
+      ];
+
+      // Same YYYY/MM with matching opening ~38-char prefix -> MUST flag collision
+      const collision = detectSlugPrefixCollision(
+        'Hardening Active Directory: Blue Team Defense Against Golden Tickets',
+        existingCatalog,
+        '2026/09'
+      );
+      expect(collision.hasCollision).toBe(true);
+      expect(collision.candidatePrefix).toBe('hardening-active-directory-blue-team');
+      expect(collision.collidingPosts.length).toBe(1);
+      expect(collision.collidingPosts[0]?.url).toContain('hardening-active-directory-blue-team_01245094533.html');
+
+      // Different YYYY/MM -> no Blogger path collision
+      const differentMonth = detectSlugPrefixCollision(
+        'Hardening Active Directory: Blue Team Defense Against Golden Tickets',
+        existingCatalog,
+        '2026/12'
+      );
+      expect(differentMonth.hasCollision).toBe(false);
+
+      // In-place update of the same existing URL -> ignored, not a collision
+      const selfUpdate = detectSlugPrefixCollision(
+        'Hardening Active Directory: Blue Team Defense Against Kerberos Diamond Tickets',
+        existingCatalog,
+        '2026/09',
+        'https://blogs.redwan.work/2026/09/hardening-active-directory-blue-team_01245094533.html'
+      );
+      expect(selfUpdate.hasCollision).toBe(false);
+
+      // Distinct opening words in same month -> clean
+      const distinctTitle = detectSlugPrefixCollision(
+        'Kerberos Golden Ticket Defense: Active Directory Hardening',
+        existingCatalog,
+        '2026/09'
+      );
+      expect(distinctTitle.hasCollision).toBe(false);
+    });
+
+    it('normalizes duplicate crawl taxonomy labels to canonical labels while preserving valid unique labels', () => {
+      expect(normalizeCanonicalLabel('AI Security & AI Engineering')).toBe('AI Security');
+      expect(normalizeCanonicalLabel('AI Security')).toBe('AI Security');
+      expect(normalizeCanonicalLabel('Cloud & Infra Security')).toBe('Cloud & Infrastructure Security');
+      expect(normalizeCanonicalLabel('Cloud & Infrastructure Security')).toBe('Cloud & Infrastructure Security');
+      expect(normalizeCanonicalLabel('DFIR, Architecture & Technical Case Studies')).toBe('DFIR & Architecture');
+      expect(normalizeCanonicalLabel('DFIR & Architecture')).toBe('DFIR & Architecture');
+      expect(normalizeCanonicalLabel('Software Engineering & DevSecOps')).toBe('DevSecOps');
+      expect(normalizeCanonicalLabel('Penetration Testing')).toBe('Penetration Testing');
+      expect(normalizeCanonicalLabel('  ')).toBe('Cybersecurity');
     });
   });
 });

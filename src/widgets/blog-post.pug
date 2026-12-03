@@ -68,6 +68,7 @@ b:includable(id='post' var='post')
       b:include(name='postFooter' data='post')/
       b:if(cond='data:view.isPost')
         b:include(name='postAuthorBio' data='post')/
+        b:include(name='postRelated' data='post')/
         b:include(name='postNav' data='post')/
     b:if(cond='not data:view.isSingleItem')
       div.post-card-inner(expr:class='data:post.featuredImage ? "post-card-inner has-thumbnail" : "post-card-inner no-thumbnail"')
@@ -191,6 +192,30 @@ b:includable(id='postAuthorBio' var='post')
             svg(viewBox='0 0 24 24' width='14' height='14' aria-hidden='true')
               path(d='M6.18 15.64a2.18 2.18 0 0 1 2.18 2.18C8.36 19 7.38 20 6.18 20C5 20 4 19 4 17.82a2.18 2.18 0 0 1 2.18-2.18M4 4.44A15.56 15.56 0 0 1 19.56 20h-2.83A12.73 12.73 0 0 0 4 7.27V4.44m0 5.66a9.9 9.9 0 0 1 9.9 9.9h-2.83A7.07 7.07 0 0 0 4 12.93V10.1z' fill='currentColor')
             span RSS Feed
+
+b:includable(id='postRelated' var='post')
+  section.related.post-related-section(aria-label='Continue reading')
+    div.post-related-header
+      h2.post-related-heading Continue Reading
+      a.post-related-archive-link(expr:href='data:blog.homepageUrl path "p/archive.html"') Browse All Publications →
+    div.related-posts-grid(aria-live='polite')
+      b:if(cond='data:post.labels')
+        b:loop(values='data:post.labels' var='label' index='ri')
+          b:if(cond='data:ri < 3')
+            a.related-post-card.related-fallback-card(expr:href='data:label.url' rel='tag')
+              span.related-post-tag Topic Hub
+              span.related-post-title
+                | More guides in 
+                b:eval(expr='data:label.name')/
+      a.related-post-card.related-fallback-card(expr:href='data:blog.homepageUrl path "p/archive.html"')
+        span.related-post-tag Master Archive
+        span.related-post-title Complete Index of Security Research &amp; Hardening Guides
+    div.post-related-stay-updated
+      span.stay-updated-label Stay updated with new security guides:
+      div.stay-updated-actions
+        a.stay-updated-link(href='https://www.blogger.com/followers/follow/5972841034338492159' target='_blank' rel='noopener noreferrer') Follow on Google
+        a.stay-updated-link(expr:href='data:blog.canonicalHomepageUrl path "feeds/posts/default"' target='_blank' rel='noopener noreferrer') RSS Feed
+        a.stay-updated-link(href='https://redwan.work/services' target='_blank' rel='noopener noreferrer') Security Services (VAPT)
 
 b:includable(id='postNav' var='post')
   b:if(cond='data:olderPageUrl or data:newerPageUrl')

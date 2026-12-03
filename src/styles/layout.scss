@@ -2445,6 +2445,27 @@ pre {
     font-size: 0.75rem;
     white-space: nowrap;
   }
+
+  .sidebar-recent-footer {
+    margin-top: $space-3;
+    padding-top: $space-3;
+    border-top: 1px solid $rule;
+  }
+
+  .sidebar-archive-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    font-family: $font-sans;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: $accent;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
 }
 
 .sidebar-profile-card {

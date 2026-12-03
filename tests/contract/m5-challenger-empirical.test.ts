@@ -371,9 +371,17 @@ class BloggerV3Simulator {
     // Handle snippet()
     if (trimmed.startsWith('snippet(')) {
       const inner = trimmed.slice(8, trimmed.lastIndexOf(')'));
-      const parts = inner.split(',');
-      const val = this.evaluateExpr(parts[0]!.trim(), context);
-      return typeof val === 'string' ? val.slice(0, 180) : (val?.toString() ?? '');
+      const firstComma = inner.indexOf(',');
+      const exprPart = firstComma === -1 ? inner : inner.slice(0, firstComma);
+      const optsPart = firstComma === -1 ? '' : inner.slice(firstComma + 1);
+      const val = this.evaluateExpr(exprPart.trim(), context);
+      const str = typeof val === 'string' ? val : (val?.toString() ?? '');
+      const lenMatch = optsPart.match(/length:\s*(\d+)/);
+      const maxLen = lenMatch ? Number(lenMatch[1]) : 180;
+      if (str.length <= maxLen) return str;
+      const slice = str.slice(0, maxLen);
+      const lastSpace = slice.lastIndexOf(' ');
+      return (lastSpace > Math.floor(maxLen * 0.5) ? slice.slice(0, lastSpace) : slice).trim();
     }
 
     // Handle resizeImage()

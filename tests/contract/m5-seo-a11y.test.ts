@@ -216,4 +216,52 @@ describe('Milestone M5: SEO & Accessibility Verification Suite', () => {
       expect(attribution![0]).toContain('version="2"');
     });
   });
+
+  describe('Technical SEO Titles, Retention Discovery, and Service Funnel Contracts', () => {
+    it('splits <title> for posts (snippet-capped) and static pages (brand-suffixed) with zero b:else hazards', async () => {
+      const { xml } = await generateTheme({ sha: SHA, write: false });
+      const titleBlock = xml.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '';
+      expect(titleBlock).toContain('cond="data:view.isPost"');
+      expect(titleBlock).toContain('snippet(data:view.title, {length: 60, links: false, linebreaks: false, ellipsis: false})');
+      expect(titleBlock).toContain('cond="data:view.isPage"');
+      expect(titleBlock).toMatch(/<b:if cond="data:view\.isPage">\s*<data:view\.title\.escaped\/>\s*\|\s*<data:blog\.title\.escaped\/>\s*<\/b:if>/);
+      expect(titleBlock).not.toContain('data:view.isPost or data:view.isPage');
+    });
+
+    it('renders non-empty server-side Recent Publications fallback on single-item views in desktop sidebar and mobile drawer', async () => {
+      const { xml } = await generateTheme({ sha: SHA, write: false });
+      const fallbackBlocks = xml.match(/cond="data:view\.isSingleItem or not data:widgets\.Blog\.first\.posts"/g) ?? [];
+      expect(fallbackBlocks.length).toBe(2);
+      expect(xml).toContain('sidebar-recent-fallback');
+      expect(xml).toContain('sidebar-archive-link');
+      expect(xml).toContain('ledger_recent_posts_v2');
+    });
+
+    it('renders postRelated discovery section strictly on posts with real label hubs, archive, RSS, Follow, and services links', async () => {
+      const { xml } = await generateTheme({ sha: SHA, write: false });
+      const blogWidget = xml.match(/<b:widget\b[^>]*\bid="Blog1"[\s\S]*?<\/b:widget>/)?.[0] ?? '';
+      expect(blogWidget).toContain('<b:include name="postRelated" data="post"/>');
+      expect(blogWidget).toContain('<b:includable id="postRelated" var="post">');
+      expect(blogWidget).toContain('class="related post-related-section"');
+      expect(blogWidget).toContain('class="related-posts-grid"');
+      expect(blogWidget).toContain('expr:href="data:label.url"');
+      expect(blogWidget).toContain('p/archive.html');
+      expect(blogWidget).toContain('feeds/posts/default');
+      expect(blogWidget).toContain('https://www.blogger.com/followers/follow/5972841034338492159');
+    });
+
+    it('provides natural conversion pathways to https://redwan.work/services across CTA, sidebar, drawer, and footer', async () => {
+      const { xml } = await generateTheme({ sha: SHA, write: false });
+      const ctaWidget = xml.match(/<b:widget\b[^>]*\bid="HTML2"[\s\S]*?<\/b:widget>/)?.[0] ?? '';
+      const footerWidget = xml.match(/<b:widget\b[^>]*\bid="HTML3"[\s\S]*?<\/b:widget>/)?.[0] ?? '';
+      const sidebarAside = xml.match(/<aside\b[^>]*class="desktop-sidebar"[\s\S]*?<\/aside>/)?.[0] ?? '';
+      const mobileDrawer = xml.match(/<nav\b[^>]*id="mobile-drawer"[\s\S]*?<\/nav>/)?.[0] ?? '';
+
+      expect(ctaWidget).toContain('https://redwan.work/services');
+      expect(ctaWidget).toContain('https://cal.com/redwancse');
+      expect(sidebarAside).toContain('https://redwan.work/services');
+      expect(mobileDrawer).toContain('https://redwan.work/services');
+      expect(footerWidget).toContain('https://redwan.work/services');
+    });
+  });
 });

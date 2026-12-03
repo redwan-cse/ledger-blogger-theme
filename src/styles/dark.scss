@@ -176,6 +176,56 @@ html[data-theme='dark'] {
     border-color: oklch(35% 0.06 260) !important;
   }
 
+  .sidebar-recent-footer {
+    border-top-color: oklch(27.950% 0.0368 260.031);
+  }
+
+  .sidebar-archive-link,
+  .post-related-archive-link {
+    color: oklch(75% 0.15 259.735);
+  }
+
+  .post-related-section {
+    border-top-color: oklch(27.950% 0.0368 260.031);
+
+    .post-related-heading,
+    .related-post-title {
+      color: oklch(98.415% 0.0034 247.858);
+    }
+
+    .related-post-card,
+    .post-related-stay-updated {
+      background-color: oklch(22.749% 0.0288 266.273);
+      border-color: oklch(27.950% 0.0368 260.031);
+    }
+
+    .related-post-card:hover {
+      border-color: oklch(75% 0.15 259.735 / 0.5);
+    }
+
+    .related-post-tag {
+      color: oklch(80% 0.14 260);
+      background-color: oklch(20% 0.04 260);
+      border-color: oklch(35% 0.06 260);
+    }
+
+    .related-post-date,
+    .stay-updated-label {
+      color: oklch(80% 0.015 255);
+    }
+
+    .stay-updated-link {
+      background-color: oklch(16% 0.025 260);
+      border-color: oklch(27.950% 0.0368 260.031);
+      color: oklch(98.415% 0.0034 247.858);
+
+      &:hover {
+        border-color: oklch(75% 0.15 259.735 / 0.6);
+        color: oklch(75% 0.15 259.735);
+      }
+    }
+  }
+
   .sidebar-search-input,
   .drawer-search-input {
     background-color: oklch(16% 0.025 260) !important;

@@ -41,13 +41,19 @@ b:if(cond='not data:view.description and data:blog.metaDescription')
 b:if(cond='not data:view.description and not data:blog.metaDescription')
   meta(name='twitter:description' expr:content='data:view.title.escaped')/
 
-//- Fallback Meta Description when Blogger native all-head-content omits it on non-homepage views
-b:if(cond='not data:view.isHomepage and data:view.isPost')
+//- Fallback Meta Description only when Blogger native all-head-content omits it (non-homepage views without data:view.description)
+b:if(cond='not data:view.isHomepage and data:view.isPost and not data:view.description')
   meta(name='description' expr:content='data:view.title.escaped + " — Technical analysis, vulnerability research, and security engineering guide."')/
-b:if(cond='not data:view.isHomepage and not data:view.isPost and data:view.description')
-  meta(name='description' expr:content='data:view.description.escaped')/
-b:if(cond='not data:view.isHomepage and not data:view.isPost and not data:view.description and data:blog.metaDescription')
-  meta(name='description' expr:content='data:blog.metaDescription.escaped')/
+b:if(cond='not data:view.isHomepage and data:view.isPage and not data:view.description')
+  meta(name='description' expr:content='data:view.title.escaped + " | " + data:blog.title.escaped + ". Browse cybersecurity research publications, policies, and reference resources."')/
+b:if(cond='not data:view.isHomepage and data:view.isLabelSearch and not data:view.description')
+  meta(name='description' expr:content='"Articles filed under " + data:view.search.label + " on " + data:blog.title.escaped + "."')/
+b:if(cond='not data:view.isHomepage and data:view.isSearch and not data:view.isLabelSearch and not data:view.description')
+  meta(name='description' expr:content='"Search results for " + (data:view.search.query ?: "cybersecurity research") + " on " + data:blog.title.escaped + "."')/
+b:if(cond='not data:view.isHomepage and data:view.isArchive and not data:view.description')
+  meta(name='description' expr:content='"Archive of security publications for " + (data:view.archive.rangeMessage ?: data:view.title) + " on " + data:blog.title.escaped + "."')/
+b:if(cond='not data:view.isHomepage and not data:view.isPost and not data:view.isPage and not data:view.isSearch and not data:view.isArchive and not data:view.description')
+  meta(name='description' expr:content='data:view.title.escaped + " — " + data:blog.title.escaped + "."')/
 
 //- Schema.org WebSite JSON-LD
 b:if(cond='data:view.isHomepage or data:view.isSearch')

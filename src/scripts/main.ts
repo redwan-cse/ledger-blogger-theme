@@ -433,66 +433,194 @@ export function initLiveSearch(): void {
 // Backward compatibility alias
 export const initInlineLiveSearch = initLiveSearch;
 
+interface RecentPostCacheItem {
+  id: string;
+  t: string;
+  u: string;
+  d: string;
+  l: string;
+}
+
+function normalizePathname(rawUrl: string): string {
+  try {
+    return new URL(rawUrl, window.location.origin).pathname.replace(/\/+$/, '') || '/';
+  } catch {
+    return rawUrl;
+  }
+}
+
+function renderSidebarRecentList(container: HTMLElement, items: RecentPostCacheItem[], limit: number): void {
+  const currentPath = normalizePathname(window.location.href);
+  const filtered = items.filter((item) => normalizePathname(item.u) !== currentPath).slice(0, limit);
+  if (filtered.length === 0) return;
+
+  const frag = document.createDocumentFragment();
+  filtered.forEach((item) => {
+    const art = document.createElement('article');
+    art.className = 'sidebar-recent-item';
+    const link = document.createElement('a');
+    link.className = 'sidebar-recent-link';
+    link.href = item.u;
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'sidebar-recent-title';
+    titleSpan.textContent = item.t;
+    link.appendChild(titleSpan);
+
+    const meta = document.createElement('div');
+    meta.className = 'sidebar-recent-meta';
+    if (item.l) {
+      const tag = document.createElement('span');
+      tag.className = 'sidebar-recent-tag';
+      tag.textContent = item.l;
+      meta.appendChild(tag);
+    }
+    if (item.d) {
+      const dateEl = document.createElement('time');
+      dateEl.className = 'sidebar-recent-date';
+      dateEl.textContent = item.d;
+      meta.appendChild(dateEl);
+    }
+    link.appendChild(meta);
+    art.appendChild(link);
+    frag.appendChild(art);
+  });
+  container.replaceChildren(frag);
+}
+
+function parseFeedSummaryEntries(entries: any[]): RecentPostCacheItem[] {
+  const seenIds = new Set<string>();
+  const out: RecentPostCacheItem[] = [];
+  for (const entry of entries) {
+    const id = String(entry?.id?.$t || entry?.title?.$t || '');
+    const title = String(entry?.title?.$t || 'Untitled');
+    const link = String(entry?.link?.find((l: any) => l.rel === 'alternate')?.href || '');
+    if (!link || (id && seenIds.has(id))) continue;
+    if (id) seenIds.add(id);
+    const date = entry?.published?.$t
+      ? new Date(entry.published.$t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      : '';
+    const label = String(entry?.category?.[0]?.term || '');
+    out.push({ id, t: title, u: link, d: date, l: label });
+  }
+  return out;
+}
+
 export function initSidebarRecentPosts(): void {
   const recentLists = document.querySelectorAll<HTMLElement>('.sidebar-recent-list');
   if (recentLists.length === 0) return;
 
-  // 1. Instant Cache Hydration (0ms delay from localStorage)
+  // 1. Instant Cache Hydration (0ms delay from localStorage, excluding current post)
   try {
-    const cachedHtml = localStorage.getItem('ledger_recent_posts_v1');
-    if (cachedHtml) {
-      recentLists.forEach((list) => {
-        const items = list.querySelectorAll('.sidebar-recent-item');
-        if (items.length < 4 || Array.from(items).some((item) => !item.querySelector('.sidebar-recent-tag'))) {
-          list.innerHTML = cachedHtml;
-        }
-      });
+    const raw = localStorage.getItem('ledger_recent_posts_v2');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        recentLists.forEach((list) => {
+          const limit = Number(list.getAttribute('data-limit')) || 5;
+          const hasFallback = Boolean(list.querySelector('.sidebar-recent-fallback'));
+          const items = list.querySelectorAll('.sidebar-recent-item');
+          if (hasFallback || items.length < Math.min(limit, 4) || Array.from(items).some((item) => !item.querySelector('.sidebar-recent-tag'))) {
+            renderSidebarRecentList(list, parsed, limit);
+          }
+        });
+      }
     }
   } catch {}
 
-  // 2. Fresh Background Fetch & Cache Update
-  fetch('/feeds/posts/summary?alt=json&max-results=6', { headers: { Accept: 'application/json' } })
+  // 2. Fresh Background Fetch & Cache Update (guarantees fresh results on cold organic visits)
+  fetch('/feeds/posts/summary?alt=json&max-results=8', { headers: { Accept: 'application/json' } })
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
-      const entries = data?.feed?.entry || [];
-      if (entries.length === 0) return;
-
-      const items = entries.slice(0, 4);
-
-      const html = items
-        .map((entry: any) => {
-          const title = entry.title?.$t || 'Untitled';
-          const link = entry.link?.find((l: any) => l.rel === 'alternate')?.href || '#';
-          const date = entry.published?.$t
-            ? new Date(entry.published.$t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-            : '';
-          const label = entry.category?.[0]?.term || '';
-
-          return `
-          <article class="sidebar-recent-item">
-            <a class="sidebar-recent-link" href="${link}">
-              <span class="sidebar-recent-title">${escapeHtml(title)}</span>
-              <div class="sidebar-recent-meta">
-                ${label ? `<span class="sidebar-recent-tag">${escapeHtml(label)}</span>` : ''}
-                ${date ? `<time class="sidebar-recent-date">${escapeHtml(date)}</time>` : ''}
-              </div>
-            </a>
-          </article>
-        `;
-        })
-        .join('');
+      const parsed = parseFeedSummaryEntries(data?.feed?.entry || []);
+      if (parsed.length === 0) return;
 
       try {
-        localStorage.setItem('ledger_recent_posts_v1', html);
+        localStorage.setItem('ledger_recent_posts_v2', JSON.stringify(parsed.slice(0, 8)));
       } catch {}
 
       recentLists.forEach((list) => {
-        if (list.innerHTML !== html) {
-          list.innerHTML = html;
-        }
+        const limit = Number(list.getAttribute('data-limit')) || 5;
+        renderSidebarRecentList(list, parsed, limit);
       });
     })
     .catch(() => {});
+}
+
+export function initRelatedPosts(): void {
+  const grid = document.querySelector<HTMLElement>('.related-posts-grid');
+  if (!grid) return;
+
+  const currentPath = normalizePathname(window.location.href);
+  const labelLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.post-labels .post-label'));
+  const primaryLabel = labelLinks[0]?.textContent?.trim() || '';
+
+  const renderRelated = (items: RecentPostCacheItem[]) => {
+    if (items.length === 0) return;
+    const frag = document.createDocumentFragment();
+    items.slice(0, 4).forEach((item) => {
+      const card = document.createElement('a');
+      card.className = 'related-post-card';
+      card.href = item.u;
+
+      if (item.l) {
+        const tag = document.createElement('span');
+        tag.className = 'related-post-tag';
+        tag.textContent = item.l;
+        card.appendChild(tag);
+      }
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'related-post-title';
+      titleEl.textContent = item.t;
+      card.appendChild(titleEl);
+
+      if (item.d) {
+        const dateEl = document.createElement('time');
+        dateEl.className = 'related-post-date';
+        dateEl.textContent = item.d;
+        card.appendChild(dateEl);
+      }
+
+      frag.appendChild(card);
+    });
+    grid.replaceChildren(frag);
+  };
+
+  const fetchFeed = (url: string): Promise<RecentPostCacheItem[]> =>
+    fetch(url, { headers: { Accept: 'application/json' } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => parseFeedSummaryEntries(data?.feed?.entry || []))
+      .catch(() => []);
+
+  (async () => {
+    const collected: RecentPostCacheItem[] = [];
+    const seenKeys = new Set<string>([currentPath]);
+
+    const addUnique = (candidates: RecentPostCacheItem[]) => {
+      for (const item of candidates) {
+        const itemPath = normalizePathname(item.u);
+        const dedupeKey = item.id || itemPath;
+        if (seenKeys.has(itemPath) || seenKeys.has(dedupeKey)) continue;
+        seenKeys.add(itemPath);
+        seenKeys.add(dedupeKey);
+        collected.push(item);
+        if (collected.length >= 4) break;
+      }
+    };
+
+    if (primaryLabel) {
+      const topicUrl = `/feeds/posts/summary/-/${encodeURIComponent(primaryLabel)}?alt=json&max-results=8`;
+      addUnique(await fetchFeed(topicUrl));
+    }
+
+    if (collected.length < 4) {
+      addUnique(await fetchFeed('/feeds/posts/summary?alt=json&max-results=8'));
+    }
+
+    if (collected.length > 0) {
+      renderRelated(collected);
+    }
+  })();
 }
 
 // ---------------------------------------------------------------------------
@@ -1560,12 +1688,17 @@ function init(): void {
   initThemeToggle();
 
   const isPost = typeof document !== 'undefined' && (document.body?.classList.contains('is-post') || Boolean(document.querySelector('.is-post')));
+  const isPage = typeof document !== 'undefined' && (document.body?.classList.contains('is-page') || Boolean(document.querySelector('.is-page')));
   if (isPost) {
     initPostHeroImage();
+    initSidebarRecentPosts();
     initDateTimeLocalization();
     initCommentInteractions();
     initImageLightbox();
   } else {
+    if (isPage) {
+      initSidebarRecentPosts();
+    }
     hydrateCardThumbnails();
     initDateTimeLocalization();
   }
@@ -1589,7 +1722,9 @@ function init(): void {
 
   // Immediate phase: essential navigation, recent posts cache hydration, and click delegates
   scheduleTask(() => {
-    initSidebarRecentPosts();
+    if (!isPost && !isPage) {
+      initSidebarRecentPosts();
+    }
     initAvatarFallbacks();
     initMobileDrawer();
     initShareCopy();
@@ -1619,6 +1754,7 @@ function init(): void {
       initArticleAudioReader();
       enrichArticleImagesAlt();
       initImageLightbox();
+      initRelatedPosts();
     } else {
       initHomepageCatalog();
     }

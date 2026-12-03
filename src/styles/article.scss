@@ -1156,6 +1156,154 @@
 }
 
 // ---------------------------------------------------------------------------
+// Continue Reading / Related Guides Section
+// ---------------------------------------------------------------------------
+
+.post-related-section {
+  margin-top: $space-6;
+  padding-top: $space-5;
+  border-top: 1px solid $rule;
+
+  .post-related-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-2;
+    margin-bottom: $space-4;
+  }
+
+  .post-related-heading {
+    font-family: $font-sans;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: $ink;
+    margin: 0;
+  }
+
+  .post-related-archive-link {
+    font-family: $font-sans;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: $accent;
+    text-decoration: none;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .related-posts-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: $space-3;
+
+    @media (min-width: 640px) {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .related-post-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: $space-2;
+    padding: $space-4;
+    background: $surface;
+    border: 1px solid $rule;
+    border-radius: 8px;
+    text-decoration: none;
+    color: inherit;
+    box-shadow: $shadow-sm;
+    transition: transform $motion-fast $ease-out-quart, border-color $motion-fast $ease-out-quart, box-shadow $motion-fast $ease-out-quart;
+
+    &:hover {
+      transform: $card-hover-lift;
+      border-color: oklch(54.615% 0.2152 262.881 / 0.45);
+      box-shadow: $shadow-md;
+    }
+  }
+
+  .related-post-tag {
+    display: inline-block;
+    font-family: $font-mono;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: $accent;
+    background: $accent-wash;
+    border: 1px solid oklch(54.615% 0.2152 262.881 / 0.2);
+    padding: 2px 7px;
+    border-radius: 4px;
+    line-height: 1.4;
+  }
+
+  .related-post-title {
+    font-family: $font-serif;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: $ink;
+  }
+
+  .related-post-date {
+    font-family: $font-mono;
+    font-size: 0.75rem;
+    color: $ink-muted;
+  }
+
+  .post-related-stay-updated {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: $space-3;
+    margin-top: $space-4;
+    padding: $space-3 $space-4;
+    background: $surface;
+    border: 1px solid $rule;
+    border-radius: 8px;
+  }
+
+  .stay-updated-label {
+    font-family: $font-sans;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: $ink-muted;
+  }
+
+  .stay-updated-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: $space-2;
+  }
+
+  .stay-updated-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 $space-3;
+    border-radius: 6px;
+    background: $page;
+    border: 1px solid $rule;
+    font-family: $font-sans;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: $ink;
+    text-decoration: none;
+    transition: border-color $motion-fast $ease-out-quart, color $motion-fast $ease-out-quart;
+
+    &:hover {
+      border-color: $accent;
+      color: $accent;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Previous / Next Post Navigation
 // ---------------------------------------------------------------------------
 

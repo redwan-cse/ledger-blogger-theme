@@ -405,7 +405,7 @@ export function getFirstDiagramHeader(code: string): string | null {
   return null;
 }
 
-function slugify(text: string): string {
+export function slugify(text: string): string {
   return text
     .toLowerCase()
     .replace(/\[.*?\]/g, '')
@@ -414,10 +414,151 @@ function slugify(text: string): string {
     .slice(0, 50);
 }
 
-export function extractSearchDescription(markdown: string): string {
-  if (!markdown) return '';
+export interface SeoTitleValidationResult {
+  length: number;
+  status: 'ok' | 'advisory' | 'too_long';
+  targetMax: number;
+  warnThreshold: number;
+  message?: string;
+}
+
+export function validateSeoTitleLength(title: string): SeoTitleValidationResult {
+  const trimmed = title.trim();
+  const length = trimmed.length;
+  const targetMax = 60;
+  const warnThreshold = 65;
+
+  if (length > warnThreshold) {
+    return {
+      length,
+      status: 'too_long',
+      targetMax,
+      warnThreshold,
+      message: `SEO title length warning: "${trimmed}" is ${length} chars (exceeds ${warnThreshold}-char threshold; target <= ${targetMax} chars to avoid SERP truncation and Blogger slug collisions).`
+    };
+  }
+  if (length > targetMax) {
+    return {
+      length,
+      status: 'advisory',
+      targetMax,
+      warnThreshold,
+      message: `SEO title advisory: "${trimmed}" is ${length} chars (slightly above ${targetMax}-char target).`
+    };
+  }
+  return { length, status: 'ok', targetMax, warnThreshold };
+}
+
+export const CANONICAL_LABEL_MAP: Readonly<Record<string, string>> = {
+  'ai security': 'AI Security',
+  'ai security & ai engineering': 'AI Security',
+  'ai security and ai engineering': 'AI Security',
+  'ai & llm security': 'AI Security',
+  'cloud & infra security': 'Cloud & Infrastructure Security',
+  'cloud & infrastructure security': 'Cloud & Infrastructure Security',
+  'cloud and infrastructure security': 'Cloud & Infrastructure Security',
+  'cloud security': 'Cloud & Infrastructure Security',
+  'dfir & architecture': 'DFIR & Architecture',
+  'dfir, architecture & technical case studies': 'DFIR & Architecture',
+  'dfir & technical case studies': 'DFIR & Architecture',
+  'digital forensics': 'DFIR & Architecture',
+  'devsecops': 'DevSecOps',
+  'software engineering & devsecops': 'DevSecOps',
+  'offensive security & identity': 'Offensive Security & Identity',
+  'offensive security and identity': 'Offensive Security & Identity',
+  'systems & platform engineering': 'Systems & Platform Engineering',
+  'systems and platform engineering': 'Systems & Platform Engineering',
+  'threat research & osint': 'Threat Research & OSINT',
+  'threat research and osint': 'Threat Research & OSINT'
+};
+
+export function normalizeCanonicalLabel(rawLabel: string): string {
+  const cleaned = rawLabel.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return 'Cybersecurity';
+  const mapped = CANONICAL_LABEL_MAP[cleaned.toLowerCase()];
+  return mapped ?? cleaned;
+}
+
+/**
+ * Mirrors Blogger's ~35-39 char word-bounded auto-slug truncation behavior so we can
+ * detect same-month permalink prefix collisions before Blogger appends _0123456789.html.
+ */
+export function computeBloggerSlugPrefix(slug: string, maxLen = 38): string {
+  const normalized = slug.toLowerCase().replace(/_\d+$/, '').replace(/^-+|-+$/g, '');
+  if (normalized.length <= maxLen) return normalized;
+  const slice = normalized.slice(0, maxLen);
+  const lastHyphen = slice.lastIndexOf('-');
+  return (lastHyphen >= 20 ? slice.slice(0, lastHyphen) : slice).replace(/-+$/g, '');
+}
+
+export interface SlugCollisionResult {
+  hasCollision: boolean;
+  candidatePrefix: string;
+  targetYearMonth: string;
+  collidingPosts: Array<{ title: string; url: string; existingPrefix: string }>;
+}
+
+export function detectSlugPrefixCollision(
+  title: string,
+  catalog: CatalogPost[],
+  targetYearMonth?: string,
+  existingPostUrl?: string
+): SlugCollisionResult {
+  const ym = targetYearMonth || `${new Date().getUTCFullYear()}/${String(new Date().getUTCMonth() + 1).padStart(2, '0')}`;
+  const candidateSlug = slugify(title);
+  const candidatePrefix = computeBloggerSlugPrefix(candidateSlug, 38);
+  const candidateShortPrefix = candidateSlug.slice(0, 35);
+  const normalizedExistingUrl = existingPostUrl ? existingPostUrl.trim().toLowerCase() : '';
+  const collidingPosts: Array<{ title: string; url: string; existingPrefix: string }> = [];
+
+  if (!candidatePrefix) {
+    return { hasCollision: false, candidatePrefix, targetYearMonth: ym, collidingPosts };
+  }
+
+  for (const entry of catalog) {
+    if (!entry.url) continue;
+    if (normalizedExistingUrl && entry.url.trim().toLowerCase() === normalizedExistingUrl) {
+      continue;
+    }
+    const urlMatch = entry.url.match(/\/(\d{4}\/\d{2})\/([^/?#]+)\.html$/i);
+    if (!urlMatch) continue;
+    const entryYm = urlMatch[1]!;
+    if (entryYm !== ym) continue;
+
+    const urlBaseSlug = (urlMatch[2] ?? '').toLowerCase().replace(/_\d+$/, '');
+    const urlPrefix = computeBloggerSlugPrefix(urlBaseSlug, 38);
+    const titleSlug = slugify(entry.title || '');
+    const titlePrefix = computeBloggerSlugPrefix(titleSlug, 38);
+
+    const sameBoundedPrefix =
+      urlPrefix === candidatePrefix ||
+      (titlePrefix.length >= 20 && titlePrefix === candidatePrefix);
+    const sameLeadingWindow =
+      candidateShortPrefix.length >= 30 &&
+      (urlBaseSlug.startsWith(candidateShortPrefix) ||
+        candidateSlug.startsWith(urlBaseSlug.slice(0, 35)) && urlBaseSlug.length >= 30);
+
+    if (sameBoundedPrefix || sameLeadingWindow) {
+      collidingPosts.push({
+        title: entry.title,
+        url: entry.url,
+        existingPrefix: urlPrefix
+      });
+    }
+  }
+
+  return {
+    hasCollision: collidingPosts.length > 0,
+    candidatePrefix,
+    targetYearMonth: ym,
+    collidingPosts
+  };
+}
+
+export function extractSearchDescription(markdown: string, fallbackTitle?: string): string {
+  if (!markdown && !fallbackTitle) return '';
   // Strip frontmatter if present
-  let clean = markdown.replace(/^---[\s\S]*?---\s*/, '');
+  let clean = (markdown || '').replace(/^---[\s\S]*?---\s*/, '');
   // Strip code blocks
   clean = clean.replace(/```[\s\S]*?```/g, '');
   // Strip inline code
@@ -433,6 +574,12 @@ export function extractSearchDescription(markdown: string): string {
   clean = clean.replace(/~~(.*?)~~/g, '$1');
   // Strip markdown headings: # Heading
   clean = clean.replace(/^#{1,6}\s+.*$/gm, '');
+  // Strip GitHub alert callout markers and blockquote prefixes
+  clean = clean.replace(/^\s*>\s*\[!(?:WARNING|IMPORTANT|NOTE|CAUTION|TIP)\]\s*/gim, '');
+  clean = clean.replace(/^\s*>\s*/gm, '');
+  // Strip markdown table delimiter rows and pipe characters
+  clean = clean.replace(/^\s*\|[\s:\-|]+\|\s*$/gm, '');
+  clean = clean.replace(/\|/g, ' ');
   // Strip HTML tags completely using iterative loop until convergence
   let prevClean = '';
   do {
@@ -444,9 +591,16 @@ export function extractSearchDescription(markdown: string): string {
   // Normalize whitespace
   clean = clean.replace(/\s+/g, ' ').trim();
 
+  if (clean.length < 60 && fallbackTitle) {
+    const cleanFallbackTitle = fallbackTitle.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    clean = clean
+      ? `${cleanFallbackTitle} — ${clean}`
+      : `${cleanFallbackTitle} — Technical analysis, vulnerability research, and security engineering guide.`;
+  }
+
   if (clean.length <= 155) return clean;
-  // Truncate at word boundary
-  const truncated = clean.slice(0, 155);
+  // Truncate at word boundary so final string (including ellipsis) stays <= 155 chars
+  const truncated = clean.slice(0, 152);
   const lastSpace = truncated.lastIndexOf(' ');
   return (lastSpace > 100 ? truncated.slice(0, lastSpace) : truncated).trim() + '...';
 }
@@ -2368,11 +2522,12 @@ export function compileMarkdownToHtml(markdown: string, heroImageUrl?: string, a
     // Auto-convert Google Docs tab-separated plain-text tables into Markdown tables
     out = out.replace(/(?:^|\n)([^\t\n]+(?:\t[^\t\n]+){2,}(?:\r?\n[^\t\n]+(?:\t[^\t\n]+){2,})+)/g, (match) => {
       const rows = match.trim().split(/\r?\n/).map(r => r.split('\t').map(c => c.trim()));
-      if (rows.length < 2) return match;
-      const colCount = rows[0].length;
+      const firstRow = rows[0];
+      if (rows.length < 2 || !firstRow) return match;
+      const colCount = firstRow.length;
       if (!rows.every(r => r.length === colCount)) return match;
-      const header = '| ' + rows[0].join(' | ') + ' |';
-      const delim = '| ' + rows[0].map(() => '---').join(' | ') + ' |';
+      const header = '| ' + firstRow.join(' | ') + ' |';
+      const delim = '| ' + firstRow.map(() => '---').join(' | ') + ' |';
       const body = rows.slice(1).map(r => '| ' + r.join(' | ') + ' |').join('\n');
       return `\n\n${header}\n${delim}\n${body}\n\n`;
     });
@@ -2411,7 +2566,7 @@ export function compileMarkdownToHtml(markdown: string, heroImageUrl?: string, a
     };
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+      const line = lines[i] ?? '';
       const check = isCodeLine(line);
       if (check.isCode) {
         if (!inCodeSeq) {
@@ -3656,12 +3811,24 @@ async function main() {
     console.log(`\nProcessing ${isFolder ? 'Folder' : 'File'}: "${item.name}" (ID: ${item.id})...`);
 
     // Parse category and clean title
-    let label = 'Cybersecurity';
+    let rawLabel = 'Cybersecurity';
     let cleanTitle = item.name;
     const match = item.name.match(/^\[(.*?)\]\s*(.*)$/);
     if (match && match[1] && match[2]) {
-      label = match[1].trim();
+      rawLabel = match[1].trim();
       cleanTitle = match[2].trim();
+    }
+
+    const label = normalizeCanonicalLabel(rawLabel);
+    if (label !== rawLabel) {
+      console.log(`Normalized label "${rawLabel}" -> canonical "${label}".`);
+    }
+
+    const titleAudit = validateSeoTitleLength(cleanTitle);
+    if (titleAudit.status === 'too_long') {
+      console.warn(`⚠️ ${titleAudit.message}`);
+    } else if (titleAudit.status === 'advisory') {
+      console.log(`ℹ️ ${titleAudit.message}`);
     }
 
     const postSlug = slugify(cleanTitle).replace(/[^a-z0-9_-]/g, '').slice(0, 80);
@@ -3814,7 +3981,7 @@ async function main() {
       compiledHtml = htmlLinkRes.resolvedContent;
     }
 
-    const searchDescription = extractSearchDescription(markdownContent);
+    const searchDescription = extractSearchDescription(markdownContent, cleanTitle);
     if (searchDescription) {
       console.log(`Extracted Search Description (${searchDescription.length} chars): "${searchDescription}"`);
     }
@@ -3888,6 +4055,17 @@ async function main() {
       console.log(`🎉 UPDATED LIVE POST: "${post.title}"`);
       console.log(`🔗 URL: ${post.url}`);
     } else {
+      const collisionCheck = detectSlugPrefixCollision(cleanTitle, catalog);
+      if (collisionCheck.hasCollision) {
+        const details = collisionCheck.collidingPosts.map(p => `"${p.title}" (${p.url})`).join(', ');
+        const msg = `🚨 SEO SLUG COLLISION GUARD: New post "${cleanTitle}" shares Blogger truncated slug prefix "${collisionCheck.candidatePrefix}" in ${collisionCheck.targetYearMonth} with ${details}. Publishing would generate a non-SEO "_0123456...html" URL suffix!`;
+        if (process.env.ALLOW_SLUG_COLLISION !== 'true') {
+          console.error(`${msg} Aborting publish for this item — shorten/differentiate the opening 35 chars of the title (or set ALLOW_SLUG_COLLISION=true to override).`);
+          continue;
+        }
+        console.warn(`${msg} Proceeding because ALLOW_SLUG_COLLISION=true.`);
+      }
+
       console.log(`Publishing new post to https://blogs.redwan.work/ as Md Redwan Ahmed...`);
       const pubRes = await fetch(`https://www.googleapis.com/blogger/v3/blogs/${BLOG_ID}/posts/`, {
         method: 'POST',

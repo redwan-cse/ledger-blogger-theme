@@ -41,6 +41,8 @@ export interface MockViewData {
   isSingleItem?: boolean;
   isError?: boolean;
   isLayoutMode?: boolean;
+  search?: { label?: string; query?: string };
+  archive?: { rangeMessage?: string };
 }
 
 export interface MockRenderContext {
@@ -123,7 +125,9 @@ export function bloggerSnippet(
   if (cleaned.length <= maxLen) {
     return cleaned;
   }
-  const truncated = cleaned.slice(0, maxLen);
+  const rawSlice = cleaned.slice(0, maxLen);
+  const lastSpace = rawSlice.lastIndexOf(' ');
+  const truncated = (lastSpace > Math.floor(maxLen * 0.5) ? rawSlice.slice(0, lastSpace) : rawSlice).trim();
   return options.ellipsis ? `${truncated}...` : truncated;
 }
 
@@ -132,9 +136,11 @@ export function bloggerSnippet(
  */
 export function renderHeadMetadata(themeXml: string, ctx: MockRenderContext): {
   html: string;
+  title: string;
   jsonLdScripts: any[];
   metaTags: Record<string, string>;
   rawMetaTags: Record<string, string>;
+  descriptionTags: string[];
   linkCanonical: string | null;
 } {
   const headMatch = themeXml.match(/<head>([\s\S]*?)<\/head>/);
@@ -143,11 +149,38 @@ export function renderHeadMetadata(themeXml: string, ctx: MockRenderContext): {
 
   let output = headContent;
 
+  // 0. Resolve <title>
+  const normalizeHomeUrl = (u?: string) => (u ?? '').replace(/\/+$/, '');
+  const isHome = Boolean(
+    ctx.view.isHomepage ||
+    (!ctx.view.isPost && !ctx.view.isPage && !ctx.view.isSearch && !ctx.view.isArchive && !ctx.view.isError &&
+      normalizeHomeUrl(ctx.view.url?.canonical) === normalizeHomeUrl(ctx.blog.canonicalHomepageUrl))
+  );
+  output = output.replace(/<title>([\s\S]*?)<\/title>/i, (_m, titleBody: string) => {
+    let resolved = titleBody;
+    resolved = resolved.replace(/<b:if cond="data:view\.isHomepage">[\s\S]*?<\/b:if>/g, isHome ? bloggerHtmlEscape(ctx.view.title) : '');
+    resolved = resolved.replace(/<b:if cond="data:view\.isLabelSearch">[\s\S]*?<\/b:if>/g, ctx.view.isLabelSearch ? `Topic: ${bloggerHtmlEscape(ctx.view.search?.label ?? '')} | ${bloggerHtmlEscape(ctx.blog.title)}` : '');
+    resolved = resolved.replace(/<b:if cond="data:view\.isSearch and not data:view\.isLabelSearch">[\s\S]*?<\/b:if>/g, (ctx.view.isSearch && !ctx.view.isLabelSearch) ? `Search: ${bloggerHtmlEscape(ctx.view.search?.query ?? '')} | ${bloggerHtmlEscape(ctx.blog.title)}` : '');
+    resolved = resolved.replace(/<b:if cond="data:view\.isArchive">[\s\S]*?<\/b:if>/g, ctx.view.isArchive ? `Archive: ${bloggerHtmlEscape(ctx.view.archive?.rangeMessage ?? '')} | ${bloggerHtmlEscape(ctx.blog.title)}` : '');
+    resolved = resolved.replace(/<b:if cond="data:view\.isPost">([\s\S]*?)<\/b:if>/g, (_pm, inner: string) => {
+      if (!ctx.view.isPost) return '';
+      const snippetMatch = inner.match(/snippet\(data:view\.title,\s*\{[^}]*length:\s*(\d+)[^}]*\}\)/);
+      if (snippetMatch) {
+        const len = Number(snippetMatch[1]);
+        const ellipsis = /ellipsis:\s*true/.test(inner);
+        return bloggerHtmlEscape(bloggerSnippet(ctx.view.title, { length: len, links: false, linebreaks: false, ellipsis }));
+      }
+      return bloggerHtmlEscape(ctx.view.title);
+    });
+    resolved = resolved.replace(/<b:if cond="data:view\.isPage">[\s\S]*?<\/b:if>/g, ctx.view.isPage ? `${bloggerHtmlEscape(ctx.view.title)} | ${bloggerHtmlEscape(ctx.blog.title)}` : '');
+    resolved = resolved.replace(/<b:if cond="data:view\.isError">[\s\S]*?<\/b:if>/g, ctx.view.isError ? `404 Page Not Found | ${bloggerHtmlEscape(ctx.blog.title)}` : '');
+    return `<title>${resolved.replace(/\s+/g, ' ').trim()}</title>`;
+  });
+
   // 1. Resolve native all-head-content macro
   const canonicalUrl = ctx.view.url.canonical;
   const viewDesc = ctx.view.description;
   const blogDesc = ctx.blog.metaDescription;
-  const isHome = Boolean(ctx.view.isHomepage || (!ctx.view.isPost && !ctx.view.isPage && ctx.view.url?.canonical === ctx.blog.canonicalHomepageUrl));
   const nativeDesc = viewDesc || (isHome ? blogDesc : '');
   const ogDesc = viewDesc || blogDesc || ctx.view.title;
 
@@ -192,29 +225,43 @@ export function renderHeadMetadata(themeXml: string, ctx: MockRenderContext): {
   output = output.replace(/<meta\b[^>]*name="twitter:title"[^>]*\/?>/g, `<meta name="twitter:title" content="${bloggerHtmlEscape(ctx.view.title)}"/>`);
   output = output.replace(/<b:if cond="data:view\.description">\s*<meta [^>]*name="twitter:description"[^>]*\/>\s*<\/b:if>\s*<b:if cond="not data:view\.description and data:blog\.metaDescription">\s*<meta [^>]*name="twitter:description"[^>]*\/>\s*<\/b:if>\s*<b:if cond="not data:view\.description and not data:blog\.metaDescription">\s*<meta [^>]*name="twitter:description"[^>]*\/>\s*<\/b:if>/g, `<meta name="twitter:description" content="${bloggerHtmlEscape(ogDesc)}"/>`);
 
-  // 9b. Resolve Fallback Meta Description
-  if (!isHome) {
-    if (ctx.view.isPost) {
-      output = output.replace(
-        /<b:if cond="not data:view\.isHomepage and data:view\.isPost">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
-        `<meta name="description" content="${bloggerHtmlEscape(ctx.view.title + ' — Technical analysis, vulnerability research, and security engineering guide.')}"/>`
-      );
-    } else if (viewDesc) {
-      output = output.replace(
-        /<b:if cond="not data:view\.isHomepage and not data:view\.isPost and data:view\.description">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
-        `<meta name="description" content="${bloggerHtmlEscape(viewDesc)}"/>`
-      );
-    } else if (blogDesc) {
-      output = output.replace(
-        /<b:if cond="not data:view\.isHomepage and not data:view\.isPost and not data:view\.description and data:blog\.metaDescription">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
-        `<meta name="description" content="${bloggerHtmlEscape(blogDesc)}"/>`
-      );
+  // 9b. Resolve Fallback Meta Description (evaluates every <b:if> branch faithfully to catch duplicate tags)
+  const isOtherNonHome = !ctx.view.isPost && !ctx.view.isPage && !ctx.view.isSearch && !ctx.view.isArchive;
+  const fallbackBranches: Array<{ cond: RegExp; active: boolean; content: string }> = [
+    {
+      cond: /<b:if cond="not data:view\.isHomepage and data:view\.isPost and not data:view\.description">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
+      active: !isHome && Boolean(ctx.view.isPost) && !viewDesc,
+      content: `${ctx.view.title} — Technical analysis, vulnerability research, and security engineering guide.`
+    },
+    {
+      cond: /<b:if cond="not data:view\.isHomepage and data:view\.isPage and not data:view\.description">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
+      active: !isHome && Boolean(ctx.view.isPage) && !viewDesc,
+      content: `${ctx.view.title} | ${ctx.blog.title}. Browse cybersecurity research publications, policies, and reference resources.`
+    },
+    {
+      cond: /<b:if cond="not data:view\.isHomepage and data:view\.isLabelSearch and not data:view\.description">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
+      active: !isHome && Boolean(ctx.view.isLabelSearch) && !viewDesc,
+      content: `Articles filed under ${ctx.view.search?.label ?? ''} on ${ctx.blog.title}.`
+    },
+    {
+      cond: /<b:if cond="not data:view\.isHomepage and data:view\.isSearch and not data:view\.isLabelSearch and not data:view\.description">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
+      active: !isHome && Boolean(ctx.view.isSearch) && !ctx.view.isLabelSearch && !viewDesc,
+      content: `Search results for ${ctx.view.search?.query || 'cybersecurity research'} on ${ctx.blog.title}.`
+    },
+    {
+      cond: /<b:if cond="not data:view\.isHomepage and data:view\.isArchive and not data:view\.description">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
+      active: !isHome && Boolean(ctx.view.isArchive) && !viewDesc,
+      content: `Archive of security publications for ${ctx.view.archive?.rangeMessage || ctx.view.title} on ${ctx.blog.title}.`
+    },
+    {
+      cond: /<b:if cond="not data:view\.isHomepage and not data:view\.isPost and not data:view\.isPage and not data:view\.isSearch and not data:view\.isArchive and not data:view\.description">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
+      active: !isHome && isOtherNonHome && !viewDesc,
+      content: `${ctx.view.title} — ${ctx.blog.title}.`
     }
+  ];
+  for (const branch of fallbackBranches) {
+    output = output.replace(branch.cond, branch.active ? `<meta name="description" content="${bloggerHtmlEscape(branch.content)}"/>` : '');
   }
-  output = output.replace(
-    /<b:if cond="not data:view\.isHomepage and [^"]+">\s*<meta [^>]*name="description"[^>]*\/>\s*<\/b:if>/g,
-    ''
-  );
 
   // 10. Resolve WebSite JSON-LD
   const shouldRenderWebSite = Boolean(ctx.view.isHomepage || ctx.view.isSearch);
@@ -272,6 +319,7 @@ export function renderHeadMetadata(themeXml: string, ctx: MockRenderContext): {
   // Extract meta tags
   const rawMetaTags: Record<string, string> = {};
   const metaTags: Record<string, string> = {};
+  const descriptionTags: string[] = [];
   const metaMatches = [...output.matchAll(/<meta\s+([^>]+)\/?>/g)];
   for (const m of metaMatches) {
     const attrs = m[1] ?? '';
@@ -280,16 +328,24 @@ export function renderHeadMetadata(themeXml: string, ctx: MockRenderContext): {
     if (nameMatch && contentMatch) {
       const key = nameMatch[1]!;
       const rawVal = contentMatch[1]!;
+      const unescapedVal = bloggerHtmlUnescape(rawVal);
       rawMetaTags[key] = rawVal;
-      metaTags[key] = bloggerHtmlUnescape(rawVal);
+      metaTags[key] = unescapedVal;
+      if (key === 'description') {
+        descriptionTags.push(unescapedVal);
+      }
     }
   }
+
+  // Extract rendered <title>
+  const titleMatch = output.match(/<title>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? bloggerHtmlUnescape((titleMatch[1] ?? '').trim()) : '';
 
   // Extract canonical link
   const canonicalMatch = output.match(/<link\s+[^>]*?rel="canonical"\s+[^>]*?href="([^"]+)"|<link\s+[^>]*?href="([^"]+)"\s+[^>]*?rel="canonical"/i);
   const linkCanonical = canonicalMatch ? bloggerHtmlUnescape(canonicalMatch[1] ?? canonicalMatch[2] ?? '') : null;
 
-  return { html: output, jsonLdScripts, metaTags, rawMetaTags, linkCanonical };
+  return { html: output, title, jsonLdScripts, metaTags, rawMetaTags, descriptionTags, linkCanonical };
 }
 
 /**
@@ -845,7 +901,149 @@ describe('Empirical Challenge: Milestone M5 SEO, JSON-LD, & Social Metadata Robu
         blog: { title: 'B', canonicalHomepageUrl: 'https://b.blogspot.com', metaDescription: 'Blog Desc' },
         view: { title: 'CVE-2023-4911 Analysis', url: { canonical: 'https://b.blogspot.com/post.html' }, isPost: true }
       });
-      expect(res4.metaTags['description']).toBe('CVE-2023-4911 Analysis — Technical analysis, vulnerability research, and security engineering guide.');
+      expect(res4.descriptionTags).toEqual([
+        'CVE-2023-4911 Analysis — Technical analysis, vulnerability research, and security engineering guide.'
+      ]);
+
+      // 5. single post WITH view.description emits EXACTLY ONE meta description (no duplicate from fallback)
+      const res5 = renderHeadMetadata(themeXml, {
+        blog: { title: 'B', canonicalHomepageUrl: 'https://b.blogspot.com', metaDescription: 'Blog Desc' },
+        view: {
+          title: 'CVE-2023-4911 Analysis',
+          description: 'Custom per-post search description populated via Blogger customMetaData.',
+          url: { canonical: 'https://b.blogspot.com/post.html' },
+          isPost: true
+        }
+      });
+      expect(res5.descriptionTags).toEqual([
+        'Custom per-post search description populated via Blogger customMetaData.'
+      ]);
+    });
+
+    it('emits distinct meta descriptions and descriptive titles on homepage, /p/archive.html, /p/privacy.html, and /p/terms.html', () => {
+      const prodBlog: MockBlogData = {
+        title: 'Md Redwan Ahmed — Cybersecurity Research & Notes',
+        canonicalHomepageUrl: 'https://blogs.redwan.work/',
+        metaDescription: 'Security engineering notes, research & field observations by Md Redwan Ahmed — Penetration Testing, Cloud Security, Linux & AI Security.'
+      };
+
+      const home = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: { title: prodBlog.title, url: { canonical: 'https://blogs.redwan.work/' }, isHomepage: true, isMultipleItems: true }
+      });
+      const archive = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: { title: 'Archive', url: { canonical: 'https://blogs.redwan.work/p/archive.html' }, isPage: true, isSingleItem: true }
+      });
+      const privacy = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: { title: 'Privacy Policy', url: { canonical: 'https://blogs.redwan.work/p/privacy.html' }, isPage: true, isSingleItem: true }
+      });
+      const terms = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: { title: 'Terms of Service', url: { canonical: 'https://blogs.redwan.work/p/terms.html' }, isPage: true, isSingleItem: true }
+      });
+
+      // Exactly 1 meta description on every view
+      for (const page of [home, archive, privacy, terms]) {
+        expect(page.descriptionTags.length).toBe(1);
+      }
+
+      // All four meta descriptions are strictly distinct (no static page duplicates homepage)
+      const uniqueDescs = new Set([
+        home.descriptionTags[0],
+        archive.descriptionTags[0],
+        privacy.descriptionTags[0],
+        terms.descriptionTags[0]
+      ]);
+      expect(uniqueDescs.size).toBe(4);
+      expect(archive.descriptionTags[0]).not.toBe(prodBlog.metaDescription);
+      expect(privacy.descriptionTags[0]).not.toBe(prodBlog.metaDescription);
+      expect(terms.descriptionTags[0]).not.toBe(prodBlog.metaDescription);
+
+      // Static page titles include blog title suffix and are >= 30 chars
+      expect(archive.title).toBe('Archive | Md Redwan Ahmed — Cybersecurity Research & Notes');
+      expect(privacy.title).toBe('Privacy Policy | Md Redwan Ahmed — Cybersecurity Research & Notes');
+      expect(terms.title).toBe('Terms of Service | Md Redwan Ahmed — Cybersecurity Research & Notes');
+      expect(archive.title.length).toBeGreaterThanOrEqual(30);
+      expect(privacy.title.length).toBeGreaterThanOrEqual(30);
+      expect(terms.title.length).toBeGreaterThanOrEqual(30);
+    });
+
+    it('truncates long post <title> tags safely at <= 60 chars while preserving short titles untouched', () => {
+      const prodBlog: MockBlogData = {
+        title: 'Md Redwan Ahmed — Cybersecurity Research & Notes',
+        canonicalHomepageUrl: 'https://blogs.redwan.work/'
+      };
+
+      const longPost = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: {
+          title: 'Breaking Active Directory Certificate Services: ESC1 Exploitation Mechanics, SAN Impersonation, and PKI Hardening',
+          url: { canonical: 'https://blogs.redwan.work/2026/09/breaking-active-directory-certificate_0257017795.html' },
+          isPost: true,
+          isSingleItem: true
+        }
+      });
+      expect(longPost.title.length).toBeLessThanOrEqual(60);
+      expect(longPost.title.length).toBeGreaterThanOrEqual(35);
+      expect(longPost.title).toBe('Breaking Active Directory Certificate Services: ESC1');
+
+      const shortPost = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: {
+          title: 'Linux nf_tables Defense: CVE-2024-1086 Hardening',
+          url: { canonical: 'https://blogs.redwan.work/2026/11/linux-nftables-defense-cve-2024-1086.html' },
+          isPost: true,
+          isSingleItem: true
+        }
+      });
+      expect(shortPost.title).toBe('Linux nf_tables Defense: CVE-2024-1086 Hardening');
+    });
+
+    it('gives non-homepage label, search, and archive views unique fallback meta descriptions instead of homepage metaDescription', () => {
+      const prodBlog: MockBlogData = {
+        title: 'Md Redwan Ahmed — Cybersecurity Research & Notes',
+        canonicalHomepageUrl: 'https://blogs.redwan.work/',
+        metaDescription: 'Homepage blog description'
+      };
+
+      const labelRes = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: {
+          title: 'AI Security',
+          url: { canonical: 'https://blogs.redwan.work/search/label/AI%20Security' },
+          isSearch: true,
+          isLabelSearch: true,
+          search: { label: 'AI Security' }
+        }
+      });
+      const searchRes = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: {
+          title: 'Search',
+          url: { canonical: 'https://blogs.redwan.work/search?q=kerberos' },
+          isSearch: true,
+          search: { query: 'kerberos' }
+        }
+      });
+      const archiveRes = renderHeadMetadata(themeXml, {
+        blog: prodBlog,
+        view: {
+          title: 'November 2026',
+          url: { canonical: 'https://blogs.redwan.work/2026/11/' },
+          isArchive: true,
+          archive: { rangeMessage: 'November 2026' }
+        }
+      });
+
+      for (const r of [labelRes, searchRes, archiveRes]) {
+        expect(r.descriptionTags.length).toBe(1);
+        expect(r.descriptionTags[0]).not.toBe(prodBlog.metaDescription);
+      }
+      expect(labelRes.descriptionTags[0]).toContain('AI Security');
+      expect(searchRes.descriptionTags[0]).toContain('kerberos');
+      expect(archiveRes.descriptionTags[0]).toContain('November 2026');
     });
   });
 

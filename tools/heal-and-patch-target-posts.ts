@@ -142,7 +142,7 @@ export function healPostHtml(html: string, slug: string): string {
     ];
 
     let startIdx = 6;
-    while (startIdx < cells.length && headers.includes(cells[startIdx])) {
+    while (startIdx < cells.length && headers.includes(cells[startIdx] ?? '')) {
       startIdx++;
     }
 
@@ -151,7 +151,7 @@ export function healPostHtml(html: string, slug: string): string {
     for (let i = startIdx; i < cells.length; i += 6) {
       const chunk = cells.slice(i, i + 6);
       if (chunk.length === 6) {
-        const last = chunk[5];
+        const last = chunk[5] ?? '';
         const mTrail = last.match(/(Incident Response[\s\S]*|Step-by-Step Security[\s\S]*)$/i);
         if (mTrail) {
           chunk[5] = last.slice(0, mTrail.index).trim();
@@ -191,7 +191,7 @@ export function healPostHtml(html: string, slug: string): string {
     ];
 
     let startIdx = 4;
-    while (startIdx < cells.length && headers.some(h => cells[startIdx].includes(h.replace(/&amp;/g, '&')))) {
+    while (startIdx < cells.length && headers.some(h => (cells[startIdx] ?? '').includes(h.replace(/&amp;/g, '&')))) {
       startIdx++;
     }
 
@@ -200,7 +200,7 @@ export function healPostHtml(html: string, slug: string): string {
     for (let i = startIdx; i < cells.length; i += 4) {
       const chunk = cells.slice(i, i + 4);
       if (chunk.length === 4) {
-        const last = chunk[3];
+        const last = chunk[3] ?? '';
         const mTrail = last.match(/(References & Authoritative Sources[\s\S]*|Authoritative References[\s\S]*)$/i);
         if (mTrail) {
           chunk[3] = last.slice(0, mTrail.index).trim();
@@ -235,7 +235,7 @@ export function healPostHtml(html: string, slug: string): string {
     ];
 
     let startIdx = 3;
-    while (startIdx < cells.length && headers.some(h => cells[startIdx].includes(h.replace(/&amp;/g, '&')))) {
+    while (startIdx < cells.length && headers.some(h => (cells[startIdx] ?? '').includes(h.replace(/&amp;/g, '&')))) {
       startIdx++;
     }
 
@@ -244,7 +244,7 @@ export function healPostHtml(html: string, slug: string): string {
     for (let i = startIdx; i < cells.length; i += 3) {
       const chunk = cells.slice(i, i + 3);
       if (chunk.length === 3) {
-        const last = chunk[2];
+        const last = chunk[2] ?? '';
         const mTrail = last.match(/(References & Authoritative Sources[\s\S]*|Authoritative References[\s\S]*)$/i);
         if (mTrail) {
           chunk[2] = last.slice(0, mTrail.index).trim();
@@ -347,7 +347,7 @@ async function main() {
     const tables = (healedContent.match(/<table\b/gi) || []).length;
     const preCount = (healedContent.match(/<pre\b/gi) || []).length;
     const wrapCount = (healedContent.match(/class=['"][^'"]*code-block-wrap[^'"]*['"]/gi) || []).length;
-    const headings = [...healedContent.matchAll(/<(h[1-6])[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => `${m[1].toUpperCase()}: ${m[2].replace(/<[^>]+>/g, '').trim()}`);
+    const headings = [...healedContent.matchAll(/<(h[1-6])[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => `${(m[1] ?? '').toUpperCase()}: ${(m[2] ?? '').replace(/<[^>]+>/g, '').trim()}`);
 
     console.log(`Healed Stats: Tables=${tables}, Pre=${preCount}, Wraps=${wrapCount}, Headings=${headings.length}`);
     headings.forEach(h => console.log('  ' + h));
